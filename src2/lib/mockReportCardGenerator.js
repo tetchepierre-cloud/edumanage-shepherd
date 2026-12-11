@@ -100,18 +100,50 @@ export async function generateMockReportCard({ mockExamId, classId, studentId = 
     scoresMap[r.student_id][r.subject_id] = parseFloat(r.score || 0);
   });
 
-  // 6. Moyennes + rang
-  const averages = allClassStudents.map(s => {
+  // 6. Calcul du rang basé sur le BEST SIX GRADES (Aggregate)
+  const coreSubjectsNames = ['english language', 'mathematics', 'integrated science', 'social studies'];
+  
+  const studentAggregates = allClassStudents.map(s => {
     const sc = scoresMap[s.id] || {};
-    const vals = subjects.map(sub => sc[sub.id]).filter(v => v !== undefined && v !== null);
-    const total = vals.reduce((a, b) => a + b, 0);
-    const avg = vals.length > 0 ? total / vals.length : 0;
-    return { studentId: s.id, average: avg };
+    let coreSum = 0;
+    let electiveGrades = [];
+    let scoredCount = 0;
+
+    subjects.forEach(sub => {
+      const score = sc[sub.id];
+      if (score !== undefined && score !== null) {
+        scoredCount++;
+        const gradeInfo = getGradeInfoFallback(score, isJhs); // On utilise le fallback synchrone pour le calcul du rang
+        const gradeVal = parseInt(gradeInfo.grade) || 9;
+        const isCore = coreSubjectsNames.includes(sub.name.toLowerCase().trim());
+        
+        if (isCore) {
+          coreSum += gradeVal;
+        } else {
+          electiveGrades.push(gradeVal);
+        }
+      }
+    });
+
+    electiveGrades.sort((a, b) => a - b);
+    const bestTwo = electiveGrades.slice(0, 2);
+    const aggregate = coreSum + bestTwo.reduce((a, b) => a + b, 0);
+
+    return { studentId: s.id, aggregate: aggregate, hasScores: scoredCount > 0 };
   });
-  averages.sort((a, b) => b.average - a.average);
+
+  // Trier : Le plus petit aggregate est le 1er. Les élèves sans notes vont à la fin.
+  studentAggregates.sort((a, b) => {
+    if (!a.hasScores && b.hasScores) return 1;
+    if (a.hasScores && !b.hasScores) return -1;
+    return a.aggregate - b.aggregate;
+  });
+
   const rankMap = {};
-  averages.forEach((a, idx) => { rankMap[a.studentId] = idx + 1; });
-  const totalOnRoll = averages.length;
+  studentAggregates.forEach((a, idx) => { 
+    rankMap[a.studentId] = a.hasScores ? idx + 1 : '—'; 
+  });
+  const totalOnRoll = studentAggregates.length;
 
   // 7. Élèves à imprimer
   const studentsToPrint = studentId
@@ -280,6 +312,10 @@ export async function generateMockReportCard({ mockExamId, classId, studentId = 
 
     let totalScore = 0;
     let scoredCount = 0;
+    
+    // Variables pour le BEST SIX
+    let coreSum = 0;
+    const electiveGrades = [];
 
     // Construction async du tableau
     const tableData = [];
@@ -290,6 +326,16 @@ export async function generateMockReportCard({ mockExamId, classId, studentId = 
       const gradeInfo = await getGradeInfo(numScore, isJhs);
 
       if (hasScore) { totalScore += numScore; scoredCount++; }
+
+      // Logique BEST SIX GRADES
+      const gradeVal = parseInt(gradeInfo.grade) || 9;
+      const isCore = coreSubjectsNames.includes(sub.name.toLowerCase().trim());
+
+      if (isCore) {
+        coreSum += gradeVal;
+      } else if (hasScore) {
+        electiveGrades.push(gradeVal);
+      }
 
       tableData.push([
         sub.name,
@@ -334,22 +380,26 @@ export async function generateMockReportCard({ mockExamId, classId, studentId = 
 
     y = doc.lastAutoTable.finalY + 3;
 
-    // Bandeau résumé
+    // Calculs finaux
     const avgScore = scoredCount > 0 ? totalScore / scoredCount : 0;
-    const overallGrade = await getGradeInfo(avgScore, isJhs);
+    const overallGrade = await getGradeInfo(avgScore, isJhs); // Uniquement pour générer l'appréciation textuelle
     const position = rankMap[student.id] || '—';
 
+    electiveGrades.sort((a, b) => a - b);
+    const bestTwoElectives = electiveGrades.slice(0, 2);
+    const bestSixGradesTotal = coreSum + bestTwoElectives.reduce((a, b) => a + b, 0);
+
+    // Bandeau résumé (3 colonnes)
     const boxHeight = 18;
-    const colW = contentW / 4;
+    const colW = contentW / 3; 
 
     doc.setFillColor(...colors.navy);
     doc.roundedRect(marginX, y, contentW, boxHeight, 2.5, 2.5, 'F');
 
     const metrics = [
       { label: 'TOTAL SCORE', value: totalScore > 0 ? totalScore.toFixed(1) : '—' },
-      { label: 'AVERAGE', value: scoredCount > 0 ? avgScore.toFixed(2) + '%' : '—' },
       { label: 'POSITION IN CLASS', value: position + ' / ' + totalOnRoll },
-      { label: 'OVERALL GRADE', value: overallGrade.grade }
+      { label: 'BEST SIX GRADES', value: bestSixGradesTotal }
     ];
 
     metrics.forEach((metric, index) => {
@@ -364,7 +414,7 @@ export async function generateMockReportCard({ mockExamId, classId, studentId = 
       doc.setTextColor(255, 255, 255);
       doc.text(String(metric.value), centerX, y + 14.5, { align: 'center' });
 
-      if (index < 3) {
+      if (index < 2) { 
         const lineX = marginX + ((index + 1) * colW);
         doc.setDrawColor(...colors.gold);
         doc.setLineWidth(0.3);
@@ -374,7 +424,7 @@ export async function generateMockReportCard({ mockExamId, classId, studentId = 
 
     y += boxHeight + 6;
 
-    // Appréciation générale
+    // Appréciation générale (Basée sur la moyenne globale pour garder un texte cohérent)
     doc.setFillColor(...colors.paper);
     doc.setDrawColor(217, 205, 166);
     doc.roundedRect(14, y, pageW - 28, 14, 2, 2, 'FD');
@@ -431,7 +481,7 @@ export async function generateMockReportCard({ mockExamId, classId, studentId = 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(160, 160, 160);
-    doc.text('Powered by EduManage GH  •  +233 59 643 8500', pageW / 2, pageH - 6, { align: 'center' });
+    doc.text('Powered by EduManage GH  •  gbitry@gmail.com', pageW / 2, pageH - 6, { align: 'center' });
   }
 
   window.open(URL.createObjectURL(doc.output('blob')), '_blank');
