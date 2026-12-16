@@ -1,7 +1,6 @@
 // src/lib/kgReportCardGenerator.js (École 2 – Shepherd Mirrors Academy)
 import jsPDF from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
-import { getOpaqueSignaturePNG, fitWithinBox } from './imageUtils';
 
 jsPDF.autoTable = autoTable;
 
@@ -72,7 +71,7 @@ export async function generateKgReportCard({ studentId, termId, className, schoo
   doc.setFontSize(5);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...colors.muted);
-  doc.text('Powered by EduManage GH  |  +233 59 643 8500', 9, pageH - 20, { angle: 90 });
+  doc.text('Powered by EduManage GH  |  gbitry@gmail.com', 9, pageH - 20, { angle: 90 });
 
   let y = 8;
   const logoSize = 27;
@@ -271,7 +270,7 @@ export async function generateKgReportCard({ studentId, termId, className, schoo
   doc.setFontSize(5);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...colors.muted);
-  doc.text('Powered by EduManage GH  |  +233 59 643 8500', 9, pageH - 20, { angle: 90 });
+  doc.text('Powered by EduManage GH  |  gbitry@gmail.com', 9, pageH - 20, { angle: 90 });
 
   currentY = 14;
 
@@ -360,7 +359,7 @@ export async function generateKgReportCard({ studentId, termId, className, schoo
 
     currentY = doc.lastAutoTable.finalY + 6;
 
-    // ── ATTENDANCE RECORD (déplacé ici) ──
+    // ── ATTENDANCE RECORD ──
     if (report.attendance) {
       const a = report.attendance;
       const presenceRate = a.total > 0 ? ((a.present / a.total) * 100).toFixed(1) : '0.0';
@@ -550,31 +549,9 @@ export async function generateKgReportCard({ studentId, termId, className, schoo
   const lineY = currentY;
   const endX = pageW - marginX;
 
-  // 1. TOUJOURS dessiner la couche de base (ligne et texte)
+  // Couche de base (ligne et texte) — signature image supprimée
   doc.line(lineX, lineY, endX, lineY);
   doc.text('Signature & Stamp', lineX, lineY + 4);
-
-  // 2. Dessiner la signature par‑dessus (transparente)
-  if (school?.signature) {
-    try {
-      // Traitement automatique du fond blanc
-      const { dataUrl, width, height } = await getOpaqueSignaturePNG(school.signature);
-      const maxSigWidth = (endX - lineX) * 0.99;
-      const maxSigHeight = 18;
-      const size = fitWithinBox(width, height, maxSigWidth, maxSigHeight);
-
-      doc.addImage(
-        dataUrl,
-        'PNG',
-        lineX + (endX - lineX - size.width) / 2,
-        lineY - size.height + 2,
-        size.width,
-        size.height
-      );
-    } catch (e) {
-      console.warn("Signature non affichée :", e);
-    }
-  }
 
   // ── Ajout de la date d'impression ──
   const printDate = new Date().toLocaleDateString('en-GB', {

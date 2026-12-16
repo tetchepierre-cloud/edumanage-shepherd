@@ -380,7 +380,7 @@ export async function generateReportCard({ student, report, term, school }) {
   doc.setFontSize(8);
   doc.setTextColor(160, 160, 160);
   // Remonté de pageH - 4 à pageH - 6
-  doc.text('Powered by EduManage GH  •  +233 59 643 8500', pageW / 2, pageH - 6, { align: 'center' });
+  doc.text('Powered by EduManage GH  •  gbitry@gmail.com', pageW / 2, pageH - 6, { align: 'center' });
 
   // Le watermark original a été supprimé et remplacé par le footer ci-dessus.
 
